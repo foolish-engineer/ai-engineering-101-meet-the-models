@@ -6,7 +6,7 @@
 
 ## Definition of done
 - [ ] A working command-line chat tool that streams replies and shows token and speed stats
-- [ ] Four experiments run and written up (A tokens, B temperature, C context limit, D prompt wording)
+- [ ] Four experiments run and written up (A tokens, B temperature, C context limit and fact position, D prompt wording)
 - [ ] `FAILURES.md` with **5 surprising failures** (exact prompt, settings, what you expected, what you got)
 - [ ] `REPORT.md` with a table comparing **two settings** (two models) on tokens, latency and cost for the same task
 - [ ] Everything committed to GitHub with a README
@@ -260,9 +260,10 @@ for temp in (0.0, 1.0):
 **Checkpoint:** at 0.0 the five answers are the same or almost; at 1.0 they differ.
 **Write in `NOTES.md`:** three sentences on what temperature does and when you'd use 0.
 
-## Step 8: Experiment C, the context limit
-Models can only read a limited number of tokens at once (the context window). Let's see what happens past the limit.
+## Step 8: Experiment C, the context limit and where a fact sits
+Models can only read a limited number of tokens at once (the context window). Part 1 shows what happens past the limit. Part 2 asks a subtler question: when everything fits, does it matter *where* in the text a fact sits?
 
+### Part 1: past the limit
 Create `src/exp_c_context.py`:
 ```python
 from client import chat
@@ -289,6 +290,39 @@ The secret code sits at the **start** of the text. If the text grows past the wi
 - Did you get an error or a wrong answer with no warning? Which is worse for a real product?
 
 **If your laptop struggles:** drop to the 1b model, or only test 2048.
+
+### Part 2: does position matter when everything fits?
+Here the whole text fits in the window. We hide the secret code at the **start**, **middle** or **end** and test each position with three different codes, so one lucky answer can't fool you. Create `src/exp_c2_position.py`:
+```python
+from client import chat
+
+FILLER = "The weather in the city was pleasant and the streets were busy with people. "
+QUESTION = "\n\nQuestion: What is the secret code? Answer with only the number."
+CODES = ["7421", "3086", "5539"]
+
+for n in (60, 200):                          # about 900 and 3000 tokens: both fit in a 4096 window
+    print(f"=== filler sentences: {n} ===")
+    for where in ("start", "middle", "end"):
+        position = {"start": 0, "middle": n // 2, "end": n}[where]
+        found = 0
+        for code in CODES:
+            parts = [FILLER] * n
+            parts.insert(position, f"The secret code is {code}. ")
+            prompt = "".join(parts) + QUESTION
+            r = chat([{"role": "user", "content": prompt}], temperature=0,
+                     num_ctx=4096, num_predict=20)
+            ok = code in r["text"]
+            found += ok
+            print(f"  {where:>6} code={code} found={ok} answer={r['text'].strip()[:30]!r}")
+        print(f"{where}: {found}/{len(CODES)} found\n")
+```
+**Predict first:** for each text length, which position will be found most reliably? Write your guess in `NOTES.md`.
+**Checkpoint:** two blocks of three lines, each ending in something like `middle: 2/3 found`.
+**What to expect (a guess, not a measurement):** some models are less reliable at using facts buried in the middle of a long text than facts at the start or end. Small models, short tests and only three trials per position are noisy, so you may see no pattern at all. **That is a valid result**: write down exactly what you saw, and say how many trials you would need before trusting a pattern.
+**Write in `NOTES.md`:**
+- Did position change the result for the short text? For the long one?
+- With only 3 trials per position, how sure can you be? What would you change to be surer?
+- If a real product pastes a long document into the prompt, what does this suggest about where to put the most important instruction or fact?
 
 ## Step 9: Experiment D, prompt wording (your first mini-eval)
 Create `src/sentiment_data.py`:
@@ -347,7 +381,7 @@ for name, template in PROMPTS.items():
 **Write in `NOTES.md`:**
 - Which wording scored best? Why do you think so?
 - Look at the wrong ones. Was the model wrong about the sentiment, or wrong about the **format** (rambling, unparseable)?
-- You now have a number instead of an opinion. This habit is the start of evals (course 110).
+- You now have a number instead of an opinion. This habit is the start of evals (AI 105).
 
 **Extension:** add 5 harder reviews (mixed feelings, sarcasm, Hinglish) and re-run.
 
@@ -459,6 +493,7 @@ ai-engineering-101-meet-the-models/
     exp_a_tokens.py
     exp_b_temperature.py
     exp_c_context.py
+    exp_c2_position.py
     sentiment_data.py
     exp_d_wording.py
     exp_e_compare.py
