@@ -1,25 +1,27 @@
 # AI 101: Meet the Models
 
-A hands-on introduction to how Large Language Models behave from the outside—measuring tokens, latency, temperature, context limits, and prompt wording using a local model via [Ollama](https://ollama.com).
+Understand what a Large Language Model looks like from the outside—and learn how to measure it—using a streaming local CLI chat tool and controlled experiments via [Ollama](https://ollama.com).
 
-Full step-by-step instructions and starter code live in [`plans/ai-101-meet-the-models.md`](plans/ai-101-meet-the-models.md).
+- **Build guide:** [`plans/ai-101-meet-the-models.md`](plans/ai-101-meet-the-models.md)
+- **Results:** [`REPORT.md`](REPORT.md) (3-model comparison) and [`FAILURES.md`](FAILURES.md) (5 reproducible failures)
 
 ## Prerequisites
 
-- **Python** 3.10 or higher
+- **Python** 3.10+
 - **Git**
-- **[Ollama](https://ollama.com/download)** (runs local models over a REST API at `http://localhost:11434`)
-- **Hardware:** 8 GB RAM (no GPU required; use `llama3.2:1b` if `llama3.2:3b` is slow)
+- **[Ollama](https://ollama.com/download)** (local model runner exposing `http://localhost:11434`)
+- **Hardware:** 8 GB RAM (no GPU required; use `llama3.2:1b` if `llama3.2:3b` or `mistral:7b` is slow)
 
 ## Setup
 
 ### 1. Install Ollama and pull models
 
-Download Ollama from [ollama.com/download](https://ollama.com/download), then pull the models used in the experiments:
+Download Ollama from [ollama.com/download](https://ollama.com/download), then pull the models used across the scripts:
 
 ```bash
 ollama pull llama3.2:3b
 ollama pull llama3.2:1b
+ollama pull mistral:7b
 ```
 
 Verify Ollama is running:
@@ -28,7 +30,7 @@ Verify Ollama is running:
 ollama run llama3.2:3b "Explain what a token is in one sentence."
 ```
 
-You can also open `http://localhost:11434` in a browser; it should return `Ollama is running`.
+Opening `http://localhost:11434` in a browser should return `Ollama is running`.
 
 ### 2. Clone and create a virtual environment
 
@@ -40,7 +42,7 @@ python3 -m venv .venv
 
 *(On Windows, use `python -m venv .venv` if `python3` is not available.)*
 
-Activate the virtual environment:
+Activate `.venv`:
 
 - **macOS / Linux:**
   ```bash
@@ -54,65 +56,93 @@ Activate the virtual environment:
 
 ### 3. Install dependencies and verify
 
-With `(.venv)` active:
-
 ```bash
 pip install -r requirements.txt
 python src/01_raw_call.py
 ```
 
-If setup succeeded, `01_raw_call.py` prints a JSON response from `llama3.2:3b` containing `message`, `done_reason`, token counts, and nanosecond timings.
+`01_raw_call.py` prints a raw JSON response from `llama3.2:3b` including `message`, `done_reason`, token counts, and nanosecond durations.
 
-> **Windows users:** Run `$env:PYTHONUTF8 = "1"` in PowerShell before running scripts that print non-ASCII text (such as Hindi in Experiment A).
+> **Windows users:** Run `$env:PYTHONUTF8 = "1"` in PowerShell before running scripts with non-ASCII text (such as Hindi in `exp_a_tokens.py`).
 
-## Curriculum & Experiments
+## Usage
 
-Follow [`plans/ai-101-meet-the-models.md`](plans/ai-101-meet-the-models.md) step by step, verifying each checkpoint before moving on:
-
-| Steps | Module / Deliverable | Focus |
-|---|---|---|
-| 1–3 | `src/01_raw_call.py`, `NOTES.md` | Local setup and raw `/api/chat` response fields |
-| 4–5 | `src/client.py`, `src/cost.py`, `src/chat_cli.py` | Reusable client, cost estimation, streaming CLI chat |
-| 6 | `src/exp_a_tokens.py` | Tokenization across English, Hindi, and `tiktoken` |
-| 7 | `src/exp_b_temperature.py` | Output variance at `temperature=0.0` vs. `1.0` |
-| 8 | `src/exp_c_context.py`, `src/exp_c2_position.py` | Context window (`num_ctx`) truncation and fact position (start, middle, end) |
-| 9 | `src/sentiment_data.py`, `src/exp_d_wording.py` | Prompt wording accuracy and formatting eval |
-| 10 | `FAILURES.md` | Five reproducible model failures |
-| 11–12 | `src/exp_e_compare.py`, `REPORT.md` | Model comparison (`1b` vs. `3b`) on accuracy, latency, and cost |
-
-From Step 4 onward, scripts import `client` directly, so run them from inside `src/`:
+From `src/client.py` onward, scripts import local modules (`client`, `cost`, `sentiment_data`), so run them from inside `src/`:
 
 ```bash
 cd src
 python chat_cli.py
 ```
 
-## Repository Layout
+### Interactive Chat (`src/chat_cli.py`)
 
-```text
-.
-├── LICENSE                         # MIT License
-├── README.md
-├── plans/
-│   └── ai-101-meet-the-models.md   # Step-by-step build guide
-├── requirements.txt                # Pinned Python dependencies
-└── src/
-    └── 01_raw_call.py              # Raw Ollama /api/chat example
-```
+Streams responses token-by-token and prints per-turn prompt tokens, output tokens, time-to-first-token, and throughput (`tok/s`).
 
-Additional scripts (`client.py`, `chat_cli.py`, `exp_*.py`) and markdown reports (`NOTES.md`, `FAILURES.md`, `REPORT.md`) are added as you progress through the guide.
+- `/temp 0.2` — update sampling temperature mid-session
+- `/reset` — clear conversation history
+- `/quit` — exit
+
+### Experiments
+
+| Script | Topic | What it measures |
+|---|---|---|
+| `python 01_raw_call.py` | Raw API | Single non-streaming `/api/chat` JSON payload and nanosecond timings |
+| `python exp_a_tokens.py` | Tokens | English vs. Hindi character-to-token ratios (`tiktoken` vs. Llama) |
+| `python exp_b_temperature.py` | Temperature | Repeatability at `0.0` vs. diversity at `1.0` |
+| `python exp_c_context.py` | Context limit | Silent truncation past `num_ctx` (`2048` and `4096`) |
+| `python exp_c2_position.py` | Fact position | Needle recall at `start`, `middle`, and `end` within `4096` tokens |
+| `python exp_d_wording.py` | Prompt wording | 10-review sentiment eval across `plain`, `strict`, and `few_shot` prompts |
+| `python exp_e_compare.py` | Model comparison | Accuracy, latency, throughput, and hypothetical cost (`1b`, `3b`, `mistral:7b`) |
+
+## Reports
+
+- [`REPORT.md`](REPORT.md) — Benchmark table comparing `llama3.2:1b`, `llama3.2:3b`, and `mistral:7b` on sentiment classification, latency, throughput, and hypothetical hosted cost (`src/cost.py`).
+- [`FAILURES.md`](FAILURES.md) — Five failures reproduced twice at `temperature=0` on `llama3.2:3b` across arithmetic, character counting, multi-rule formatting, Hindi word counting, and context truncation.
+
+## Self-Check Questions
+
+1. Why does the prompt token count grow on every turn of a multi-turn chat?
+2. What does `temperature` change, and when should you set it to `0`?
+3. What happens when input exceeds the model's context window (`num_ctx`)?
+4. Why does the same sentence use more tokens in Hindi than in English?
+5. Why evaluate prompts across 10+ examples instead of eyeballing one or two?
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| `Connection refused` on `localhost:11434` | Start the Ollama app or run `ollama serve` in a separate terminal. |
-| `404` or `model not found` | Pull the exact model tag with `ollama pull <model>` or update `DEFAULT_MODEL` in `src/client.py`. |
-| `ModuleNotFoundError: No module named 'client'` | Run scripts from the `src/` directory (`cd src`). |
-| `ModuleNotFoundError: No module named 'requests'` | Ensure `.venv` is activated in your current shell. |
-| High memory usage or slow responses | Switch to `llama3.2:1b`, lower `num_ctx`, and close background apps. |
-| First request takes several seconds | Ollama is loading the model into memory (`load_duration`); subsequent calls are faster. |
+| `Connection refused` on `localhost:11434` | Start the Ollama app or run `ollama serve` in another terminal. |
+| `404` or `model not found` | Run `ollama pull <model>` to match the tag in `src/client.py` or `src/exp_e_compare.py`. |
+| `ModuleNotFoundError: No module named 'client'` | Run scripts from inside `src/` (`cd src`). |
+| `ModuleNotFoundError: No module named 'requests'` | Activate `.venv` in your current terminal session. |
+| Out of memory or slow responses | Use `llama3.2:1b`, reduce `num_ctx`, and close memory-heavy apps. |
+| First call takes several seconds | Ollama is loading model weights into memory (`load_duration`); later calls are faster. |
+
+## Repository Layout
+
+```text
+.
+├── FAILURES.md                     # 5 reproducible model failures
+├── LICENSE                         # MIT License
+├── README.md
+├── REPORT.md                       # 3-model benchmark and takeaways
+├── plans/
+│   └── ai-101-meet-the-models.md   # Step-by-step build guide
+├── requirements.txt                # Pinned Python dependencies
+└── src/
+    ├── 01_raw_call.py              # Raw /api/chat request
+    ├── chat_cli.py                 # Streaming terminal chat client
+    ├── client.py                   # Reusable Ollama /api/chat wrapper
+    ├── cost.py                     # Hypothetical hosted token cost helper
+    ├── exp_a_tokens.py             # Experiment A: English vs. Hindi tokens
+    ├── exp_b_temperature.py        # Experiment B: temperature 0.0 vs. 1.0
+    ├── exp_c_context.py            # Experiment C1: context window truncation
+    ├── exp_c2_position.py          # Experiment C2: fact position recall
+    ├── exp_d_wording.py            # Experiment D: prompt wording eval
+    ├── exp_e_compare.py            # Experiment E: 3-model benchmark
+    └── sentiment_data.py           # 10-review dataset and prompt templates
+```
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE).
