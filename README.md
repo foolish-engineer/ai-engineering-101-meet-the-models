@@ -10,7 +10,7 @@ Understand what a Large Language Model looks like from the outside—and learn h
 - **Python** 3.10+
 - **Git**
 - **[Ollama](https://ollama.com/download)** (local model runner exposing `http://localhost:11434`)
-- **Hardware:** 8 GB RAM (no GPU required; use `llama3.2:1b` if `llama3.2:3b` or `mistral:7b` is slow)
+- **Hardware:** 8 GB RAM (no GPU required; use `llama3.2:1b` if `llama3.2:3b` is slow, and treat `mistral:7b` in `src/exp_e_compare.py` as optional on 8 GB machines)
 
 ## Setup
 
@@ -21,7 +21,7 @@ Download Ollama from [ollama.com/download](https://ollama.com/download), then pu
 ```bash
 ollama pull llama3.2:3b
 ollama pull llama3.2:1b
-ollama pull mistral:7b
+ollama pull mistral:7b   # optional (~4.4 GB, used in src/exp_e_compare.py)
 ```
 
 Verify Ollama is running:
@@ -67,7 +67,7 @@ python src/01_raw_call.py
 
 ## Usage
 
-From `src/client.py` onward, scripts import local modules (`client`, `cost`, `sentiment_data`), so run them from inside `src/`:
+All scripts in `src/` import sibling modules directly (`client`, `cost`, `sentiment_data`), so run them from inside `src/`:
 
 ```bash
 cd src
@@ -87,7 +87,7 @@ Streams responses token-by-token and prints per-turn prompt tokens, output token
 | Script | Topic | What it measures |
 |---|---|---|
 | `python 01_raw_call.py` | Raw API | Single non-streaming `/api/chat` JSON payload and nanosecond timings |
-| `python exp_a_tokens.py` | Tokens | English vs. Hindi character-to-token ratios (`tiktoken` vs. Llama) |
+| `python exp_a_tokens.py` | Tokens | English vs. Hindi character and token counts (`tiktoken` vs. Llama) |
 | `python exp_b_temperature.py` | Temperature | Repeatability at `0.0` vs. diversity at `1.0` |
 | `python exp_c_context.py` | Context limit | Silent truncation past `num_ctx` (`2048` and `4096`) |
 | `python exp_c2_position.py` | Fact position | Needle recall at `start`, `middle`, and `end` within `4096` tokens |
@@ -116,6 +116,7 @@ Streams responses token-by-token and prints per-turn prompt tokens, output token
 | `ModuleNotFoundError: No module named 'client'` | Run scripts from inside `src/` (`cd src`). |
 | `ModuleNotFoundError: No module named 'requests'` | Activate `.venv` in your current terminal session. |
 | Out of memory or slow responses | Use `llama3.2:1b`, reduce `num_ctx`, and close memory-heavy apps. |
+| Hindi prints as `????` on Windows | Set `$env:PYTHONUTF8 = "1"` in PowerShell before running `exp_a_tokens.py`. |
 | First call takes several seconds | Ollama is loading model weights into memory (`load_duration`); later calls are faster. |
 
 ## Repository Layout
